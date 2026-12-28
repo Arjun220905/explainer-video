@@ -51,3 +51,19 @@ test("description attributes can be reversed and use either delimiter", async ()
   assert.equal(await tagline(`<meta name='description' content="Don't stop">`), "Don't stop");
   assert.equal(await tagline(`<meta name="description" data-content="ignore"><title>Backup</title>`), "Backup");
 });
+
+test("HTML entities in website descriptions are decoded", async () => {
+  assert.equal(await tagline(`<meta name="description" content="The world&#39;s R&amp;D toolkit &#x2014; free">`), "The world's R&D toolkit — free");
+  assert.equal(await tagline(`<title>Tom &amp; Jerry &constructor; &#0;</title>`), "Tom & Jerry &constructor; &#0;");
+  assert.equal(await tagline(`<meta name="description" content="Shows &amp;lt; as text">`), "Shows &lt; as text");
+});
+
+test("descriptions lose their markdown but keep symbols inside words", t => {
+  const describe = description => localRepo(t, { name: "tool", description }).tagline;
+  assert.equal(describe("C# and F# bindings for my_native_lib"), "C# and F# bindings for my_native_lib");
+  assert.equal(describe("Runs on Node >= 18 in ~5 ms"), "Runs on Node >= 18 in ~5 ms");
+  assert.equal(describe("Use 2*3*4 px when x < 5 and y > 2"), "Use 2*3*4 px when x < 5 and y > 2");
+  assert.equal(describe("Keep <b>tags</b><br/> out"), "Keep tags out");
+  assert.equal(describe("## A **fast**, *tiny* and _typed_ `parse_args` ~~toy~~ tool"), "A fast, tiny and typed parse_args toy tool");
+  assert.equal(describe("> See [the docs](https://example.com) for __more__"), "See the docs for more");
+});
