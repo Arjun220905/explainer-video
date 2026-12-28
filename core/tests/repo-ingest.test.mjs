@@ -4,7 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { inspectLocalRepository, fetchWebsiteMetadata } from "../repo-ingest.mjs";
+import { inspectLocalRepository, fetchGitHubRepository, fetchWebsiteMetadata } from "../repo-ingest.mjs";
+import { normalizeRepoPayload } from "../runtime/repo-payload.js";
 
 function localRepo(t, pkg, origin) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ingest-"));
@@ -37,6 +38,33 @@ test("repository metadata and local names still work without origin", t => {
   assert.equal(repo.fullName, "team/tools");
   assert.equal(repo.installCmd, "npx @team/cli");
   assert.equal(localRepo(t, pkg).fullName, "open-source/cli");
+});
+
+test("a license is shown only when it is known", async t => {
+  const known = localRepo(t, { name: "tool", license: "Apache-2.0" });
+  assert.equal(known.license, "Apache-2.0");
+  assert.equal(known.pills[1], "Apache-2.0 · JavaScript");
+  assert.equal(localRepo(t, { name: "tool", license: { type: "ISC" } }).license, "ISC");
+  assert.equal(localRepo(t, { name: "tool", license: { url: "https://example.com" } }).license, "");
+  const unknown = localRepo(t, { name: "tool" });
+  assert.equal(unknown.license, "");
+  assert.equal(unknown.pills[1], "JavaScript");
+
+  const slug = { owner: "team", name: "tool", fullName: "team/tool" };
+  let reported;
+  t.mock.method(globalThis, "fetch", async () => Response.json({ name: "tool", language: "Go", license: reported }));
+  const github = license => {
+    reported = license;
+    return fetchGitHubRepository(slug);
+  };
+  assert.equal((await github({ spdx_id: "GPL-3.0" })).pills[1], "GPL-3.0 · Go");
+  assert.equal((await github({ spdx_id: "NOASSERTION" })).pills[1], "Go");
+  assert.equal((await github(null)).pills[1], "Go");
+
+  // The demo's own license must not leak into another repository's film.
+  const film = normalizeRepoPayload({ name: "tool", language: "Go", stars: 0 }, { license: "MIT" });
+  assert.equal(film.license, "");
+  assert.doesNotMatch([...film.pills, ...film.captions].join(" "), /MIT|undefined|under/);
 });
 
 const tagline = async html => (await fetchWebsiteMetadata("data:text/html," + encodeURIComponent(html))).tagline;

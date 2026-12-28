@@ -486,7 +486,7 @@
       // Act 3: git clone open-source launch hero lockup
       const reveal = Easing.easeOutCubic(clamp(localT / 0.85, 0, 1));
       const topY = isPortrait ? safe.top + 8 : 62;
-      stage.drawChip("OPEN SOURCE LAUNCH ENGINE · MIT LICENSE", W * 0.5, topY, {
+      stage.drawChip(rp.isCustom ? rp.pills[1].toUpperCase() : "OPEN SOURCE LAUNCH ENGINE · MIT LICENSE", W * 0.5, topY, {
         align: "center", bg: "rgba(16, 185, 129, 0.18)", border: "#10B981",
         color: "#34D399", dotColor: "#FACC15", size: isPortrait ? 19 : 18, alpha: reveal,
       });

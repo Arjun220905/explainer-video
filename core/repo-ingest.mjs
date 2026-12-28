@@ -82,7 +82,7 @@ export function inspectLocalRepository(dirPath) {
   let origin = null;
   let tagline = "";
   let language = "TypeScript";
-  let license = "MIT";
+  let license = "";
   let version = "v1.0";
   let stars = 0;
   let pkgJson = null;
@@ -97,7 +97,7 @@ export function inspectLocalRepository(dirPath) {
     try {
       pkgJson = JSON.parse(fs.readFileSync(pkgPath, "utf-8"));
       if (pkgJson.description) tagline = cleanText(pkgJson.description, 64);
-      if (pkgJson.license) license = cleanText(String(pkgJson.license), 14);
+      license = cleanText(pkgJson.license?.type ?? pkgJson.license, 14);
       if (pkgJson.version) version = `v${String(pkgJson.version).replace(/^v/, "")}`;
       const deps = { ...(pkgJson.dependencies || {}), ...(pkgJson.devDependencies || {}) };
       language = deps.typescript || fs.existsSync(path.join(abs, "tsconfig.json")) ? "TypeScript" : "JavaScript";
@@ -190,7 +190,6 @@ export async function fetchGitHubRepository(slugInfo) {
           description: cleanOg || `Open-source project by ${owner}`,
           stargazers_count: 0,
           language: "Open Source",
-          license: { spdx_id: "MIT" },
         };
       }
     } catch {}
@@ -203,12 +202,13 @@ export async function fetchGitHubRepository(slugInfo) {
       description: `Ship faster with ${fullName} — open-source developer toolkit.`,
       stargazers_count: 0,
       language: "TypeScript",
-      license: { spdx_id: "MIT" },
     };
   }
 
   const language = cleanText(data.language || "TypeScript", 16);
-  const license = cleanText((data.license && data.license.spdx_id && data.license.spdx_id !== "NOASSERTION" ? data.license.spdx_id : "MIT"), 14);
+  // GitHub reports null or NOASSERTION when it cannot identify the license; never guess one.
+  const spdxId = data.license?.spdx_id;
+  const license = spdxId && spdxId !== "NOASSERTION" ? cleanText(spdxId, 14) : "";
   const stars = Number(data.stargazers_count) || 0;
   const tagline = cleanText(data.description || `Modern ${language} architecture by ${owner}.`, 64);
   const installCmd = inferInstallCommand({ fullName, name: data.name || name, language, pkgJson: null });
@@ -281,14 +281,14 @@ export function buildStructuredPayload({
   tagline,
   stars = 0,
   language = "TypeScript",
-  license = "MIT",
+  license = "",
   version = "v1.0",
   installCmd,
 }) {
   const cloneCmd = fullName.includes("/") ? `git clone https://github.com/${fullName}` : installCmd;
   const pills = [
     stars >= 50 ? `★ ${stars.toLocaleString("en-US")} GitHub Stars` : `★ ${language} Stack`,
-    `${license} · ${language}`,
+    license ? `${license} · ${language}` : language,
     "16:9 & 9:16 Ready",
   ];
   const captions = [
