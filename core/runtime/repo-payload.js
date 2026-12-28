@@ -92,17 +92,16 @@ export function bindRepoPayload(stage, defaults = {}, onChange = null) {
   const params = new URLSearchParams(window.location.search);
   const initialRaw = decodeBase64UrlJson(params.get("payload"));
   let state = normalizeRepoPayload(initialRaw, defaults);
+  const cues = stage?.meta?.captions;
+  const demo = { title: stage?.meta?.title, narration: stage?.meta?.narration, lines: cues?.map((cue) => cue.text) };
 
   const applyToStage = (nextState) => {
     state = nextState;
-    if (state.isCustom && stage && Array.isArray(stage.captions) && stage.captions.length === 4) {
-      for (let i = 0; i < 4; i++) {
-        stage.captions[i].text = state.captions[i];
-      }
-      if (stage.meta) {
-        stage.meta.title = `${state.fullName} — ${state.tagline}`;
-        stage.meta.narration = state.captions.join(" ");
-      }
+    if (cues?.length === 4) {
+      const lines = state.isCustom ? state.captions : demo.lines;
+      cues.forEach((cue, i) => { cue.text = lines[i]; });
+      stage.meta.title = state.isCustom ? `${state.fullName} — ${state.tagline}` : demo.title;
+      stage.meta.narration = state.isCustom ? lines.join(" ") : demo.narration;
     }
     if (typeof onChange === "function") onChange(state);
   };
