@@ -10,14 +10,27 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 
+const HTML_ENTITIES = { __proto__: null, amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "–", mdash: "—", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", copy: "©", reg: "®", trade: "™" };
+
+function decodeEntities(s) {
+  return s.replace(/&(?:#x([\da-f]{1,6})|#(\d{1,7})|([a-z]+));/gi, (match, hex, dec, named) => {
+    if (named) return HTML_ENTITIES[named.toLowerCase()] ?? match;
+    const code = hex ? parseInt(hex, 16) : Number(dec);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : match;
+  });
+}
+
 function cleanText(s, maxLen = 68) {
   if (!s || typeof s !== "string") return "";
-  // Strip markdown badges/links and excess whitespace
-  const plain = s
+  // Strip markdown and tags, but keep the same characters inside words (C#, snake_case, >= 18)
+  const plain = decodeEntities(s
     .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/<[^>]+>/g, "")
-    .replace(/[`*_#>~]/g, "")
+    .replace(/<[a-z!/][^>]*>/gi, "")
+    .replace(/^\s*(?:(?:#{1,6}|>|\*)\s+)+/, "")
+    .replace(/`|~~/g, "")
+    .replace(/(?<![\w*])(\*{1,3})(?=[^\s*])(.{1,200}?)(?<=[^\s*])\1(?![\w*])/g, "$2")
+    .replace(/(?<!\w)(_{1,3})(?=\S)(.{1,200}?)(?<=\S)\1(?!\w)/g, "$2"))
     .replace(/\s+/g, " ")
     .trim();
   if (plain.length <= maxLen) return plain;
@@ -183,11 +196,11 @@ export async function fetchGitHubRepository(slugInfo) {
       if (htmlRes.ok) {
         const html = await htmlRes.text();
         const ogDesc = (html.match(/<meta property="og:description" content="([^"]+)"/i) || [])[1] || "";
-        const cleanOg = cleanText(ogDesc.replace(new RegExp(`\\s*-\\s*${owner}/${name}.*$`, "i"), ""), 64);
+        const ogTagline = ogDesc.replace(new RegExp(`\\s*-\\s*${owner}/${name}.*$`, "i"), "").trim();
         data = {
           name,
           full_name: fullName,
-          description: cleanOg || `Open-source project by ${owner}`,
+          description: ogTagline || `Open-source project by ${owner}`,
           stargazers_count: 0,
           language: "Open Source",
         };
