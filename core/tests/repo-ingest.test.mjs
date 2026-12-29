@@ -4,8 +4,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { inspectLocalRepository, fetchGitHubRepository, fetchWebsiteMetadata } from "../repo-ingest.mjs";
-import { normalizeRepoPayload } from "../runtime/repo-payload.js";
+import { inspectLocalRepository, fetchGitHubRepository, fetchWebsiteMetadata, encodePayloadBase64Url } from "../repo-ingest.mjs";
+import { normalizeRepoPayload, bindRepoPayload } from "../runtime/repo-payload.js";
 
 function localRepo(t, pkg, origin) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ingest-"));
@@ -24,6 +24,23 @@ test("a scoped package keeps its install name and clones the actual origin", t =
   assert.equal(repo.fullName, "open-source/tool-suite");
   assert.equal(repo.cloneCmd, "git clone https://github.com/open-source/tool-suite");
   assert.equal(repo.installCmd, "npm i @team/tool");
+});
+
+test("a repository payload replaces the demo captions and narration", t => {
+  let receive;
+  globalThis.window = {
+    location: { search: `?payload=${encodePayloadBase64Url({ owner: "team", name: "tool", tagline: "Ships fast.", stars: 0 })}` },
+    addEventListener: (_, listener) => { receive = listener; },
+  };
+  t.after(() => delete globalThis.window);
+  const meta = { title: "Demo", narration: "Demo voice", captions: ["a", "b", "c", "d"].map(text => ({ text })) };
+  bindRepoPayload({ meta });
+  assert.equal(meta.captions[0].text, "Meet tool: Ships fast.");
+  assert.equal(meta.narration, meta.captions.map(cue => cue.text).join(" "));
+
+  receive({ data: { type: "EXPLAINER_REPO_PAYLOAD", payload: null } });
+  assert.deepEqual(meta.captions.map(cue => cue.text), ["a", "b", "c", "d"]);
+  assert.equal(meta.narration, "Demo voice");
 });
 
 test("private package falls back to cloning its monorepo", t => {
